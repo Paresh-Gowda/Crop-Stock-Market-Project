@@ -1,107 +1,208 @@
-import { useEffect, useState } from "react";
-function Market() {
-  const [crops, setCrops] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const API_URL = process.env.REACT_APP_API_URL;
-  useEffect(() => {
-    const fetchMarketData = async () => {
-      try {
-        const response = await fetch(`${API_URL}/api/market-prices?limit=50`);
-        if (!response.ok) {
-          throw new Error("Failed to fetch market data");
-        }
-        const result = await response.json();
-        setCrops(result.data || []);
-      } catch (error) {
-        console.error(error);
-        setError("Unable to load market data.");
-      } finally {
-        setLoading(false);
+import { useState } from "react";
+
+import PageHeader, { StatCard, RefreshButton } from "../components/PageHeader";
+
+import SearchBar from "../components/SearchBar";
+import { Feedback, Skeletons } from "../components/Feedback";
+import Icon from "../components/Icon";
+
+import {
+  formatDate,
+  money,
+  number,
+  pricedRecords,
+  useMarketPrices,
+} from "../utils/market";
+
+export default function Market() {
+  const { data, loading, error, refresh } = useMarketPrices({
+    limit: 50,
+  });
+
+  const [sort, setSort] = useState("high");
+  const [search, setSearch] = useState("");
+
+  const ranked = pricedRecords(data);
+
+  const average = ranked.length
+    ? ranked.reduce((sum, crop) => sum + number(crop.modalPrice), 0) /
+      ranked.length
+    : null;
+
+  const high = ranked[0];
+  const low = ranked[ranked.length - 1];
+
+  const shown = [...data]
+    .filter((crop) =>
+      [crop.commodity, crop.market, crop.state, crop.variety].some((value) =>
+        String(value || "")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+      ),
+    )
+    .sort((a, b) => {
+      if (sort === "name") {
+        return String(a.commodity || "").localeCompare(
+          String(b.commodity || ""),
+        );
       }
-    };
-    fetchMarketData();
-  }, [API_URL]);
-  if (loading) {
-    return (
-      <main className="market-page">
-        <section className="page-header">
-          <p>MARKET ANALYSIS</p>
-          <h1>Market Overview 📊</h1>
-          <span>Loading latest mandi data...</span>
-        </section>
-      </main>
-    );
-  }
-  if (error) {
-    return (
-      <main className="market-page">
-        <section className="page-header">
-          <p>MARKET ANALYSIS</p>
-          <h1>Market Overview 📊</h1>
-          <span>{error}</span>
-        </section>
-      </main>
-    );
-  }
-  if (crops.length === 0) {
-    return (
-      <main className="market-page">
-        <section className="page-header">
-          <p>MARKET ANALYSIS</p>
-          <h1>Market Overview 📊</h1>
-          <span>No market data available.</span>
-        </section>
-      </main>
-    );
-  }
-  const averageModalPrice =
-    crops.reduce((total, crop) => total + crop.modalPrice, 0) / crops.length;
-  const highestPriceCrop = [...crops].sort(
-    (a, b) => b.modalPrice - a.modalPrice,
-  )[0];
-  const lowestPriceCrop = [...crops].sort(
-    (a, b) => a.modalPrice - b.modalPrice,
-  )[0];
+
+      const first = number(a.modalPrice);
+      const second = number(b.modalPrice);
+
+      if (first === null) return second === null ? 0 : 1;
+      if (second === null) return -1;
+
+      return sort === "high" ? second - first : first - second;
+    });
+
   return (
-    <main className="market-page">
-      <section className="page-header">
-        <p>MARKET ANALYSIS</p>
-        <h1>Market Overview 📊</h1>
-        <span>Track current agricultural mandi prices across India</span>
-      </section>
-      <section className="market-stats">
-        <div className="market-stat-card">
-          <p>Average Modal Price</p>
-          <h2>₹{Math.round(averageModalPrice)}</h2>
-          <span>Based on {crops.length} mandi records</span>
-        </div>
-        <div className="market-stat-card">
-          <p>Highest Modal Price</p>
-          <h2>{highestPriceCrop.commodity}</h2>
-          <span className="positive">₹{highestPriceCrop.modalPrice}</span>
-          <small>
-            {highestPriceCrop.market}, {highestPriceCrop.state}
-          </small>
-        </div>
-        <div className="market-stat-card">
-          <p>Lowest Modal Price</p>
-          <h2>{lowestPriceCrop.commodity}</h2>
-          <span className="negative">₹{lowestPriceCrop.modalPrice}</span>
-          <small>
-            {lowestPriceCrop.market}, {lowestPriceCrop.state}
-          </small>
-        </div>
-      </section>
-      <section className="market-summary">
-        <h2>Today's Market Summary</h2>
-        <p>
-          The market overview is based on the latest government mandi price
-          records. Prices shown represent the modal price reported by individual
-          agricultural markets.
-        </p>
-      </section>
+    <main className="market-page page" id="main-content" tabIndex={-1}>
+      <PageHeader
+        title="Market overview"
+        description="Compare the returned mandi records and their reported modal prices."
+      >
+        <RefreshButton onClick={refresh} loading={loading} />
+      </PageHeader>
+
+      {loading ? (
+        <Skeletons count={3} />
+      ) : error ? (
+        <Feedback
+          error
+          title="Market overview unavailable"
+          description={error}
+          action={refresh}
+        />
+      ) : data.length === 0 ? (
+        <Feedback
+          title="No market data available"
+          description="No records were returned."
+          action={refresh}
+          actionLabel="Refresh data"
+        />
+      ) : (
+        <>
+          <section className="market-stats" aria-label="Price summary">
+            <StatCard
+              icon="rupee"
+              label="Average modal price"
+              value={money(average)}
+              detail={`Across ${ranked.length} priced records`}
+            />
+
+            <StatCard
+              icon="up"
+              label="Highest modal price"
+              value={money(high?.modalPrice)}
+              detail={
+                high
+                  ? `${high.commodity} · ${high.market}`
+                  : "No priced records"
+              }
+            />
+
+            <StatCard
+              icon="down"
+              label="Lowest modal price"
+              value={money(low?.modalPrice)}
+              detail={
+                low ? `${low.commodity} · ${low.market}` : "No priced records"
+              }
+            />
+          </section>
+
+          <section className="market-summary">
+            <div className="section-heading">
+              <div>
+                <h2>Market price comparison</h2>
+
+                <p>
+                  {shown.length} of {data.length} returned records · ₹ / quintal
+                </p>
+              </div>
+            </div>
+
+            <div className="table-controls">
+              <SearchBar
+                search={search}
+                setSearch={setSearch}
+                placeholder="Search returned records…"
+              />
+
+              <label className="table-sort">
+                <span>Sort by</span>
+
+                <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <option value="high">Highest price</option>
+                  <option value="low">Lowest price</option>
+                  <option value="name">Commodity A–Z</option>
+                </select>
+              </label>
+            </div>
+
+            {shown.length ? (
+              <div
+                className="table-scroll"
+                tabIndex="0"
+                aria-label="Scrollable market comparison table"
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Commodity</th>
+                      <th>Market</th>
+                      <th>Reported date</th>
+                      <th className="numeric">Min price</th>
+                      <th className="numeric">Modal price</th>
+                      <th className="numeric">Max price</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {shown.map((crop, index) => (
+                      <tr key={index}>
+                        <td>
+                          <strong>{crop.commodity}</strong>
+                          <small>{crop.variety || "—"}</small>
+                        </td>
+
+                        <td>
+                          {crop.market}
+                          <small>{crop.state}</small>
+                        </td>
+
+                        <td>{formatDate(crop.arrivalDate) || "—"}</td>
+
+                        <td className="numeric">{money(crop.minPrice)}</td>
+
+                        <td className="numeric modal-cell">
+                          {money(crop.modalPrice)}
+                        </td>
+
+                        <td className="numeric">{money(crop.maxPrice)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Feedback
+                icon="search"
+                title="No matching records"
+                action={() => setSearch("")}
+                actionLabel="Clear search"
+              />
+            )}
+
+            <div className="table-note">
+              <Icon name="info" size={16} />
+              The summary covers this fetched sample, not all Indian mandis.
+              Modal price is the typical price reported by the market.
+            </div>
+          </section>
+        </>
+      )}
     </main>
   );
 }
-export default Market;

@@ -1,84 +1,73 @@
-import { useEffect, useState } from "react";
-function MarketMovers() {
-  const [crops, setCrops] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const API_URL = process.env.REACT_APP_API_URL;
-  useEffect(() => {
-    const fetchMarketData = async () => {
-      try {
-        const response = await fetch(`${API_URL}/api/market-prices?limit=50`);
-        if (!response.ok) {
-          throw new Error("Failed to fetch market data");
-        }
-        const result = await response.json();
-        setCrops(result.data || []);
-      } catch (error) {
-        console.error("Market movers error:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchMarketData();
-  }, [API_URL]);
-  if (loading) {
-    return (
-      <section className="market-movers">
-        <div className="movers-box">
-          <h2>🔥 Highest Mandi Prices</h2>
-          <p>Loading...</p>
-        </div>
-        <div className="movers-box">
-          <h2>📉 Lowest Mandi Prices</h2>
-          <p>Loading...</p>
-        </div>
-      </section>
-    );
-  }
-  const highestPrices = [...crops]
-    .sort((a, b) => b.modalPrice - a.modalPrice)
-    .slice(0, 3);
-  const lowestPrices = [...crops]
-    .sort((a, b) => a.modalPrice - b.modalPrice)
-    .slice(0, 3);
+import { useMarketPrices, money, pricedRecords } from "../utils/market";
+
+import Icon from "./Icon";
+import { Feedback } from "./Feedback";
+
+export default function MarketMovers() {
+  const { data, loading, error, refresh } = useMarketPrices({ limit: 50 });
+
+  const ranked = pricedRecords(data);
+
+  const sections = [
+    {
+      title: "Highest modal prices",
+      icon: "up",
+      records: ranked.slice(0, 3),
+    },
+    {
+      title: "Lowest modal prices",
+      icon: "down",
+      records: ranked.slice().reverse().slice(0, 3),
+    },
+  ];
+
   return (
-    <section className="market-movers">
-      <div className="movers-box">
-        <h2>🔥 Highest Mandi Prices</h2>
-        {highestPrices.map((crop, index) => (
-          <div
-            className="mover-item"
-            key={`${crop.market}-${crop.commodity}-${index}`}
-          >
+    <section className="market-movers" aria-label="Price extremes">
+      {sections.map(({ title, icon, records }) => (
+        <div className="movers-box" key={title}>
+          <div className="section-heading">
             <div>
-              <span>{crop.commodity}</span>
-              <small>
-                {crop.market}, {crop.state}
-              </small>
+              <h2>{title}</h2>
+              <p>Among {loading ? "the fetched" : data.length} mandi records</p>
             </div>
 
-            <strong className="positive">₹{crop.modalPrice}</strong>
+            <span className="stat-icon">
+              <Icon name={icon} size={21} />
+            </span>
           </div>
-        ))}
-      </div>
-      <div className="movers-box">
-        <h2>📉 Lowest Mandi Prices</h2>
-        {lowestPrices.map((crop, index) => (
-          <div
-            className="mover-item"
-            key={`${crop.market}-${crop.commodity}-${index}`}
-          >
-            <div>
-              <span>{crop.commodity}</span>
-              <small>
-                {crop.market}, {crop.state}
-              </small>
-            </div>
 
-            <strong className="negative">₹{crop.modalPrice}</strong>
-          </div>
-        ))}
-      </div>
+          {loading ? (
+            <div className="skeleton-list">
+              {[0, 1, 2].map((id) => (
+                <div className="skeleton line" key={id} />
+              ))}
+            </div>
+          ) : error ? (
+            <Feedback error title="Prices unavailable" action={refresh} />
+          ) : records.length === 0 ? (
+            <p className="muted">No numeric modal prices returned.</p>
+          ) : (
+            records.map((crop, index) => (
+              <div className="mover-item" key={index}>
+                <span className="row-index">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+
+                <div className="mover-name">
+                  <strong>{crop.commodity}</strong>
+                  <small>
+                    {crop.market}, {crop.state}
+                  </small>
+                </div>
+
+                <strong className="mover-price">
+                  {money(crop.modalPrice)}
+                </strong>
+              </div>
+            ))
+          )}
+        </div>
+      ))}
     </section>
   );
 }
-export default MarketMovers;

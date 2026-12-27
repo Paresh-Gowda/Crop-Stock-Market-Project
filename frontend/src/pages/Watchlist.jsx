@@ -1,49 +1,63 @@
-import { useEffect, useState } from "react";
-function Watchlist() {
-  const [watchlist, setWatchlist] = useState(() => {
-    const saved = localStorage.getItem("cropWatchlist");
-    return saved ? JSON.parse(saved) : [];
-  });
-  useEffect(() => {
-    localStorage.setItem("cropWatchlist", JSON.stringify(watchlist));
-  }, [watchlist]);
-  const removeFromWatchlist = (id) => {
-    setWatchlist((current) => current.filter((crop) => crop.id !== id));
-  };
+import { Link } from "react-router-dom";
+
+import { useWatchlist } from "../utils/watchlist";
+import PageHeader from "../components/PageHeader";
+import CropCard from "../components/CropCard";
+import Icon from "../components/Icon";
+
+export default function Watchlist() {
+  const { items } = useWatchlist();
+
   return (
-    <main className="watchlist-page">
-      <section className="page-header">
-        <p>MY CROPS</p>
-        <h1>My Watchlist ⭐</h1>
-        <span>Keep track of your favorite agricultural commodities</span>
-      </section>
-      {watchlist.length === 0 ? (
+    <main className="watchlist-page page" id="main-content" tabIndex={-1}>
+      <PageHeader
+        title="My watchlist"
+        description="Save important commodities and revisit their reported quotes."
+      >
+        <Link className="button button-primary" to="/crops">
+          <Icon name="crops" size={18} />
+          Explore crops
+          <Icon name="arrowRight" size={16} />
+        </Link>
+      </PageHeader>
+
+      {items.length === 0 ? (
         <div className="empty-watchlist">
-          <h2>Your watchlist is empty 🌾</h2>
-          <p>Add crops from the Dashboard to keep track of them.</p>
+          <span className="feedback-icon">
+            <Icon name="star" size={34} />
+          </span>
+
+          <h2>No saved crops yet</h2>
+
+          <p>
+            Use the star on any quote to save it here. Your watchlist is stored
+            in this browser.
+          </p>
+
+          <Link className="button button-primary" to="/crops">
+            Browse crops
+            <Icon name="arrowRight" size={17} />
+          </Link>
         </div>
       ) : (
-        <section className="watchlist-container">
-          {watchlist.map((crop) => (
-            <div className="watchlist-item" key={crop.id}>
-              <div>
-                <h3>{crop.name}</h3>
-                <span>{crop.symbol}</span>
-              </div>
-              <div className="watchlist-price">
-                <h3>₹{crop.price}</h3>
-                <button
-                  className="remove-watchlist"
-                  onClick={() => removeFromWatchlist(crop.id)}
-                >
-                  Remove ⭐
-                </button>
-              </div>
+        <section className="section-block watchlist-container">
+          <div className="section-heading">
+            <div>
+              <h2>Saved quotes ({items.length})</h2>
+              <p>
+                Prices are snapshots from when you saved them, not automatically
+                refreshed.
+              </p>
             </div>
-          ))}
+          </div>
+
+          <div className="crop-grid">
+            {items.map((crop, index) => (
+              <CropCard crop={crop} index={index} key={crop.id || index} />
+            ))}
+          </div>
         </section>
       )}
     </main>
   );
 }
-export default Watchlist;

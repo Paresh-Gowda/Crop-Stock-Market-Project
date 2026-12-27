@@ -16,17 +16,25 @@ Smart-Crop-Stock-Market-Project/
 │
 ├── frontend/
 │   ├── public/
+│   │   └── index.html
 │   ├── src/
 │   │   ├── components/
 │   │   ├── data/
-│   │   └── pages/
+│   │   ├── pages/
+│   │   ├── utils/
+│   │   ├── App.jsx
+│   │   ├── App.css
+│   │   ├── index.js
+│   │   └── index.css
 │   ├── .env
-│   └── package.json
+│   ├── package.json
+│   └── package-lock.json
 │
 ├── backend/
 │   ├── server.js
 │   ├── .env
-│   └── package.json
+│   ├── package.json
+│   └── package-lock.json
 │
 ├── .gitignore
 └── README.md

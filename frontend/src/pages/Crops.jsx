@@ -1,122 +1,214 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+
 import CropCard from "../components/CropCard";
 import SearchBar from "../components/SearchBar";
-const API_URL = process.env.REACT_APP_API_URL;
-function Crops() {
-  const [crops, setCrops] = useState([]);
+import PageHeader, { RefreshButton } from "../components/PageHeader";
+import { Feedback, Skeletons } from "../components/Feedback";
+import Icon from "../components/Icon";
+
+import { quote, useMarketPrices } from "../utils/market";
+
+const states = [
+  "Karnataka",
+  "Kerala",
+  "Maharashtra",
+  "Andhra Pradesh",
+  "Tamil Nadu",
+  "Telangana",
+];
+
+const commodities = [
+  "Wheat",
+  "Rice",
+  "Paddy(Common)",
+  "Cotton",
+  "Maize",
+  "Onion",
+  "Potato",
+];
+
+export default function Crops() {
   const [search, setSearch] = useState("");
   const [state, setState] = useState("");
   const [commodity, setCommodity] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
+
   const limit = 12;
-  useEffect(() => {
-    const fetchCrops = async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const params = new URLSearchParams();
-        params.append("limit", limit);
-        params.append("offset", offset);
-        if (state) {
-          params.append("state", state);
-        }
-        if (commodity) {
-          params.append("commodity", commodity);
-        }
-        const response = await fetch(
-          `${API_URL}/api/market-prices?${params.toString()}`,
-        );
-        if (!response.ok) {
-          throw new Error("Failed to fetch market data");
-        }
-        const result = await response.json();
-        setCrops(result.data || []);
-      } catch (error) {
-        console.error(error);
-        setError("Unable to load market data.");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCrops();
-  }, [state, commodity, offset]);
-  const filteredCrops = crops.filter((crop) =>
-    crop.commodity.toLowerCase().includes(search.toLowerCase()),
+
+  const { data, loading, error, refresh } = useMarketPrices({
+    limit,
+    offset,
+    state,
+    commodity,
+  });
+
+  const filtered = data.filter((crop) =>
+    [crop.commodity, crop.variety, crop.market, crop.state].some((value) =>
+      String(value || "")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+    ),
   );
-  const handleStateChange = (event) => {
-    setState(event.target.value);
+
+  const reset = () => {
+    setSearch("");
+    setState("");
+    setCommodity("");
     setOffset(0);
   };
-  const handleCommodityChange = (event) => {
-    setCommodity(event.target.value);
-    setOffset(0);
+
+  const changePage = (next) => {
+    setOffset(next);
+
+    document.getElementById("crop-results")?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+      block: "start",
+    });
   };
-  const nextPage = () => {
-    setOffset(offset + limit);
-  };
-  const previousPage = () => {
-    setOffset(Math.max(0, offset - limit));
-  };
+
   return (
-    <main className="crops-page">
-      <section className="page-header">
-        <p>LIVE MANDI DATA</p>
-        <h1>Explore Crops 🌾</h1>
-        <span>Government mandi prices from markets across India</span>
-      </section>
-      <SearchBar search={search} setSearch={setSearch} />
-      <section className="crop-filters">
-        <select value={state} onChange={handleStateChange}>
-          <option value="">All States</option>
-          <option value="Karnataka">Karnataka</option>
-          <option value="Kerala">Kerala</option>
-          <option value="Maharashtra">Maharashtra</option>
-          <option value="Andhra Pradesh">Andhra Pradesh</option>
-          <option value="Tamil Nadu">Tamil Nadu</option>
-          <option value="Telangana">Telangana</option>
-        </select>
-        <select value={commodity} onChange={handleCommodityChange}>
-          <option value="">All Commodities</option>
-          <option value="Wheat">Wheat</option>
-          <option value="Rice">Rice</option>
-          <option value="Paddy(Common)">Paddy</option>
-          <option value="Cotton">Cotton</option>
-          <option value="Maize">Maize</option>
-          <option value="Onion">Onion</option>
-          <option value="Potato">Potato</option>
-        </select>
-      </section>
-      {loading && <p className="loading-message">Loading mandi prices...</p>}
-      {error && <p className="error-message">{error}</p>}
-      {!loading && !error && (
-        <>
-          <section className="crop-grid">
-            {filteredCrops.map((crop, index) => (
-              <CropCard
-                key={`${crop.market}-${crop.commodity}-${index}`}
-                crop={{
-                  id: index,
-                  name: crop.commodity,
-                  symbol: crop.variety,
-                  price: crop.modalPrice,
-                  minPrice: crop.minPrice,
-                  maxPrice: crop.maxPrice,
-                }}
-              />
-            ))}
-          </section>
-          {filteredCrops.length === 0 && (
-            <p className="empty-message">No crops found.</p>
-          )}
-          <div className="pagination">
-            <button onClick={previousPage} disabled={offset === 0}>
-              ← Previous
+    <main className="crops-page page" id="main-content" tabIndex={-1}>
+      <PageHeader
+        title="Explore crops"
+        description="Find commodity quotes and compare reported mandi prices across India."
+      >
+        <RefreshButton onClick={refresh} loading={loading} />
+      </PageHeader>
+
+      <section className="filter-panel" aria-label="Crop filters">
+        <div className="filter-fields">
+          <div className="filter-field search-field">
+            <label>Search this page</label>
+            <SearchBar
+              search={search}
+              setSearch={setSearch}
+              placeholder="Crop, variety or mandi…"
+            />
+          </div>
+
+          <div className="filter-field">
+            <label htmlFor="state-filter">State</label>
+
+            <select
+              id="state-filter"
+              value={state}
+              onChange={(e) => {
+                setState(e.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">All states</option>
+
+              {states.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="filter-field">
+            <label htmlFor="commodity-filter">Commodity</label>
+
+            <select
+              id="commodity-filter"
+              value={commodity}
+              onChange={(e) => {
+                setCommodity(e.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">All commodities</option>
+
+              {commodities.map((item) => (
+                <option key={item} value={item}>
+                  {item === "Paddy(Common)" ? "Paddy" : item}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {(state || commodity || search) && (
+            <button
+              className="button button-secondary reset-button"
+              onClick={reset}
+            >
+              Reset filters
             </button>
-            <span>Page {offset / limit + 1}</span>
-            <button onClick={nextPage} disabled={crops.length < limit}>
-              Next →
+          )}
+        </div>
+      </section>
+
+      <div className="section-heading results-heading" id="crop-results">
+        <div>
+          <h2>Mandi quotes</h2>
+
+          <p aria-live="polite">
+            {loading
+              ? "Loading…"
+              : error
+                ? "Data unavailable"
+                : `${filtered.length} of ${data.length} records on page ${
+                    offset / limit + 1
+                  }`}
+          </p>
+        </div>
+
+        <span className="unit-label">Prices in ₹ / quintal</span>
+      </div>
+
+      {loading ? (
+        <Skeletons />
+      ) : error ? (
+        <Feedback
+          error
+          title="Unable to load crops"
+          description={error}
+          action={refresh}
+        />
+      ) : (
+        <>
+          {filtered.length ? (
+            <section className="crop-grid">
+              {filtered.map((record, index) => (
+                <CropCard
+                  key={`${quote(record).id}-${index}`}
+                  index={index}
+                  crop={quote(record)}
+                />
+              ))}
+            </section>
+          ) : (
+            <Feedback
+              icon="search"
+              title="No crops match"
+              description="Try another search or change the filters."
+              action={reset}
+              actionLabel="Clear filters"
+            />
+          )}
+
+          <div className="pagination">
+            <button
+              className="button button-secondary"
+              onClick={() => changePage(Math.max(0, offset - limit))}
+              disabled={offset === 0}
+            >
+              <Icon name="arrowLeft" size={17} />
+              Previous
+            </button>
+
+            <span>
+              Page <strong>{offset / limit + 1}</strong>
+            </span>
+
+            <button
+              className="button button-secondary"
+              onClick={() => changePage(offset + limit)}
+              disabled={data.length < limit}
+            >
+              Next
+              <Icon name="arrowRight" size={17} />
             </button>
           </div>
         </>
@@ -124,4 +216,3 @@ function Crops() {
     </main>
   );
 }
-export default Crops;

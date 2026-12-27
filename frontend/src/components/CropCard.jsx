@@ -1,52 +1,114 @@
-import { useEffect, useState } from "react";
-function CropCard({ crop, onClick }) {
-  const [isWatched, setIsWatched] = useState(false);
-  useEffect(() => {
-    const saved = localStorage.getItem("cropWatchlist");
-    if (saved) {
-      const watchlist = JSON.parse(saved);
-      setIsWatched(watchlist.some((item) => item.id === crop.id));
-    }
-  }, [crop.id]);
-  const toggleWatchlist = (event) => {
-    event.stopPropagation();
-    const saved = localStorage.getItem("cropWatchlist");
-    const watchlist = saved ? JSON.parse(saved) : [];
-    const alreadyExists = watchlist.some((item) => item.id === crop.id);
-    let updatedWatchlist;
-    if (alreadyExists) {
-      updatedWatchlist = watchlist.filter((item) => item.id !== crop.id);
-    } else {
-      updatedWatchlist = [...watchlist, crop];
-    }
-    localStorage.setItem("cropWatchlist", JSON.stringify(updatedWatchlist));
-    setIsWatched(!alreadyExists);
-  };
+import { formatDate, money, number } from "../utils/market";
+import { useWatchlist } from "../utils/watchlist";
+import Icon from "./Icon";
+
+export function PriceRange({ crop }) {
+  const [min, max, modal] = [crop.minPrice, crop.maxPrice, crop.price].map(
+    number,
+  );
+
+  const valid = min !== null && max !== null && modal !== null && max >= min;
+
+  const position = valid
+    ? max === min
+      ? 50
+      : Math.max(0, Math.min(100, ((modal - min) / (max - min)) * 100))
+    : 0;
+
   return (
-    <div className="crop-card" onClick={onClick} role="button" tabIndex="0">
-      <button
-        className={`watch-button ${isWatched ? "watched" : ""}`}
-        onClick={toggleWatchlist}
-      >
-        {isWatched ? "★" : "☆"}
-      </button>
-      <div className="crop-card-top">
-        <div>
-          <h3>{crop.name}</h3>
-          <span>{crop.symbol}</span>
+    <div className="price-range">
+      <div className="range-labels">
+        <span>
+          Min <strong>{money(crop.minPrice)}</strong>
+        </span>
+        <span>
+          Max <strong>{money(crop.maxPrice)}</strong>
+        </span>
+      </div>
+
+      {valid && modal >= min && modal <= max && (
+        <div
+          className="range-track"
+          aria-label="Modal price position in reported range"
+          role="img"
+        >
+          <span className="range-fill" style={{ width: `${position}%` }} />
+          <span className="range-marker" style={{ left: `${position}%` }} />
         </div>
-      </div>
-      <p className="price-label">Modal Price</p>
-      <h2>₹{crop.price}</h2>
-      <div className="price-range">
-        <span>
-          Min <strong>₹{crop.minPrice}</strong>
-        </span>
-        <span>
-          Max <strong>₹{crop.maxPrice}</strong>
-        </span>
-      </div>
+      )}
     </div>
   );
 }
-export default CropCard;
+
+export default function CropCard({
+  crop,
+  onClick,
+  selected = false,
+  index = 0,
+}) {
+  const { watched, toggle } = useWatchlist();
+  const isWatched = watched(crop.id);
+
+  return (
+    <article
+      className={`crop-card ${selected ? "selected" : ""} ${
+        onClick ? "selectable" : ""
+      }`}
+      style={{ "--delay": `${Math.min(index, 7) * 30}ms` }}
+    >
+      <div className="crop-card-top">
+        <span className="crop-icon">
+          <Icon name="crops" size={21} />
+        </span>
+
+        <div className="crop-title">
+          <h3>{crop.name}</h3>
+          <p>{crop.symbol || "Variety not specified"}</p>
+        </div>
+
+        <button
+          type="button"
+          className={`watch-button icon-button ${isWatched ? "watched" : ""}`}
+          aria-label={`${isWatched ? "Remove" : "Add"} ${
+            crop.name
+          } ${crop.market || ""} ${isWatched ? "from" : "to"} watchlist`}
+          aria-pressed={isWatched}
+          onClick={() => toggle(crop)}
+        >
+          <Icon name="star" size={20} />
+        </button>
+      </div>
+
+      <div className="crop-location">
+        <Icon name="location" size={15} />
+        {[crop.market, crop.state].filter(Boolean).join(", ") ||
+          "Market not specified"}
+      </div>
+
+      <div className="quote-value">
+        <p>Modal price</p>
+        <div>
+          <strong>{money(crop.price)}</strong>
+          <span> / quintal</span>
+        </div>
+      </div>
+
+      <PriceRange crop={crop} />
+
+      <div className="card-bottom">
+        <span>{formatDate(crop.arrivalDate) || "Date unavailable"}</span>
+
+        {onClick && (
+          <button
+            className={`text-button ${selected ? "is-selected" : ""}`}
+            onClick={onClick}
+            aria-pressed={selected}
+          >
+            {selected ? "Selected" : "View trend"}
+            <Icon name="arrowRight" size={15} />
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
